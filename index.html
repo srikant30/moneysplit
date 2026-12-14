@@ -130,7 +130,14 @@
                     <div class="input-group"><label>Item</label><input type="text" id="expDesc" placeholder="e.g. Lunch" oninput="this.value = this.value.replace(/[^a-zA-Z\s]/g, '')"></div>
                     <div class="input-group"><label>Amount (₹)</label><input type="text" id="expAmt" placeholder="0.00" oninput="this.value = this.value.replace(/[^0-9.]/g, '')"></div>
                     <div class="input-group"><label>Paid By</label><select id="expPayer"></select></div>
-                    <div class="input-group"><label>Expense For</label><select id="expFor"></select></div>
+                    <div class="input-group">
+                        <label>Expense For</label>
+                        <select id="expType" onchange="toggleBeneficiary()">
+                            <option value="GROUP" selected>GROUP (ALL)</option>
+                            <option value="SINGLE">SINGLE PERSON</option>
+                        </select>
+                        <select id="expForBuddy" style="display:none; margin-top:8px;"></select>
+                    </div>
                 </div>
                 <button class="btn btn-primary" onclick="addExpense()">Add Expense</button>
             </div>
@@ -176,6 +183,17 @@
         return `${d}-${m}-${y}`;
     }
 
+    function toggleBeneficiary() {
+        const type = document.getElementById('expType').value;
+        const forSel = document.getElementById('expForBuddy');
+        if (type === 'SINGLE') {
+            forSel.style.display = 'block';
+        } else {
+            forSel.style.display = 'none';
+            forSel.value = '';
+        }
+    }
+
     function addBuddy() {
         const input = document.getElementById('buddyInput'); 
         const name = input.value.trim().toUpperCase();
@@ -200,14 +218,17 @@
         const d = document.getElementById('expDesc').value.trim().toUpperCase(); 
         const a = parseFloat(document.getElementById('expAmt').value);
         const p = document.getElementById('expPayer').value.toUpperCase();
-        const expForVal = document.getElementById('expFor').value.toUpperCase();
+        const type = document.getElementById('expType').value;
+        const forBuddy = type === 'SINGLE' ? document.getElementById('expForBuddy').value.toUpperCase() : 'ALL';
 
-        if (!date || !d || !(a > 0) || !p || !expForVal) {
+        if (!date || !d || !(a > 0) || !p) {
             alert('PLEASE FILL ALL FIELDS CORRECTLY.');
             return;
         }
-
-        const isGroup = expForVal === 'GROUP';
+        if (type === 'SINGLE' && !forBuddy) {
+            alert('PLEASE SELECT THE PERSON FOR WHOM THIS EXPENSE WAS MADE.');
+            return;
+        }
 
         expenses.push({ 
             id: Date.now(), 
@@ -215,13 +236,14 @@
             desc: d, 
             amt: a, 
             payer: p, 
-            splitType: isGroup ? 'GROUP' : 'SINGLE', 
-            forBuddy: isGroup ? 'GROUP' : expForVal 
+            splitType: type, 
+            forBuddy: forBuddy 
         });
 
         document.getElementById('expDesc').value = ''; 
         document.getElementById('expAmt').value = ''; 
-        document.getElementById('expFor').value = 'GROUP';
+        document.getElementById('expType').value = 'GROUP';
+        toggleBeneficiary();
         saveAndUI();
     }
 
@@ -236,7 +258,7 @@
     function getCalculatedData() {
         const total = expenses.reduce((s, e) => s + e.amt, 0);
         const groupTotal = expenses
-            .filter(e => !e.splitType || e.splitType === 'GROUP' || e.forBuddy === 'GROUP' || e.forBuddy === 'ALL')
+            .filter(e => !e.splitType || e.splitType === 'GROUP')
             .reduce((s, e) => s + e.amt, 0);
         const groupPerHead = buddies.length ? groupTotal / buddies.length : 0;
 
@@ -269,13 +291,13 @@
     function updateUI() {
         document.getElementById('buddyList').innerHTML = buddies.map((b, i) => `<div class="buddy-tag">${b}<span class="remove-buddy" onclick="removeBuddy(${i})">×</span></div>`).join('');
         
-        const buddyOptions = buddies.map(b => `<option value="${b}">${b}</option>`).join('');
-        document.getElementById('expPayer').innerHTML = '<option value="" disabled selected>SELECT</option>' + buddyOptions;
-        document.getElementById('expFor').innerHTML = '<option value="GROUP" selected>GROUP</option>' + buddyOptions;
+        const optionsHtml = '<option value="" disabled selected>SELECT</option>' + buddies.map(b => `<option value="${b}">${b}</option>`).join('');
+        document.getElementById('expPayer').innerHTML = optionsHtml;
+        document.getElementById('expForBuddy').innerHTML = optionsHtml;
 
         document.getElementById('expHistory').innerHTML = expenses.map((e, index) => {
             const isSingle = e.splitType === 'SINGLE';
-            const forLabel = isSingle ? e.forBuddy : 'GROUP';
+            const forLabel = isSingle ? `SINGLE (${e.forBuddy})` : 'GROUP';
             return `
             <tr>
                 <td>${index + 1}</td>
@@ -341,7 +363,7 @@
             formatDate(e.date), 
             e.desc.toUpperCase(), 
             e.payer.toUpperCase(), 
-            e.splitType === 'SINGLE' ? e.forBuddy : 'GROUP',
+            e.splitType === 'SINGLE' ? `SINGLE (${e.forBuddy})` : 'GROUP',
             `RS. ${e.amt.toFixed(2)}`
         ]);
 
